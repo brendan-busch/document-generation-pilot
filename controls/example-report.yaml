@@ -1,0 +1,46 @@
+metadata:
+  title: "Document Generation System Report"
+  authors:
+    - "System Developer"
+    - "Documentation Team"
+  date: "2024-08-26"
+  version: "1.0"
+  abstract: "Technical report on the automated document generation system"
+  keywords:
+    - "documentation"
+    - "automation"
+    - "DoCO ontology"
+
+structure:
+  - name: "Front Matter"
+    components:
+      - type: "abstract"
+        source: "front-matter/abstracts/example-abstract.md"
+        order: 1
+
+  - name: "Main Content"
+    components:
+      - type: "section"
+        source: "body-matter/sections/introduction.md"
+        template_vars:
+          project_name: "Document Generation Pilot"
+        order: 1
+      - type: "section"
+        source: "body-matter/sections/methodology.md"
+        order: 2
+
+  - name: "Supplementary Materials"
+    components:
+      - type: "appendix"
+        source: "back-matter/appendices/technical-specs.md"
+        order: 1
+
+outputs:
+  - format: "html"
+    filename: "report.html"
+  - format: "pdf"
+    filename: "report.pdf"
+  - format: "markdown"
+    filename: "report.md"
+
+library_path: "library"

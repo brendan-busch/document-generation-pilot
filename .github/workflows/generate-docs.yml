@@ -1,0 +1,113 @@
+name: Generate Documents
+
+on:
+  push:
+    paths: 
+      - 'controls/**/*.yaml'
+      - 'controls/**/*.yml'
+  pull_request:
+    paths:
+      - 'controls/**/*.yaml'
+      - 'controls/**/*.yml'
+  workflow_dispatch:
+    inputs:
+      control_file:
+        description: 'Specific control file to process (optional)'
+        required: false
+        type: string
+
+jobs:
+  generate-documents:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 2  # Need previous commit to detect changes
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+        cache: 'pip'
+    
+    - name: Install dependencies
+      run: |
+        pip install -r requirements.txt
+        pip install -e .
+    
+    - name: Detect changed control files
+      id: changes
+      run: |
+        if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.control_file }}" ]; then
+          echo "files=${{ inputs.control_file }}" >> $GITHUB_OUTPUT
+        else
+          # Get list of changed control files
+          CHANGED_FILES=$(git diff --name-only HEAD~1 HEAD -- 'controls/*.yaml' 'controls/*.yml' | tr '\n' ' ')
+          if [ -z "$CHANGED_FILES" ]; then
+            # If no changes detected, process all control files
+            CHANGED_FILES=$(find controls -name "*.yaml" -o -name "*.yml" | tr '\n' ' ')
+          fi
+          echo "files=$CHANGED_FILES" >> $GITHUB_OUTPUT
+        fi
+    
+    - name: Validate control files
+      if: steps.changes.outputs.files != ''
+      run: |
+        for file in ${{ steps.changes.outputs.files }}; do
+          if [ -f "$file" ]; then
+            echo "Validating $file..."
+            docgen --control "$file" --validate-only --verbose
+          fi
+        done
+    
+    - name: Generate documents
+      if: steps.changes.outputs.files != ''
+      run: |
+        mkdir -p output
+        for file in ${{ steps.changes.outputs.files }}; do
+          if [ -f "$file" ]; then
+            echo "Generating documents from $file..."
+            docgen --control "$file" --output-dir output --verbose
+          fi
+        done
+    
+    - name: Upload generated documents
+      if: steps.changes.outputs.files != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: generated-documents-${{ github.sha }}
+        path: output/
+        retention-days: 30
+    
+    - name: Comment on PR with results
+      if: github.event_name == 'pull_request' && steps.changes.outputs.files != ''
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const fs = require('fs');
+          const path = require('path');
+          
+          const outputDir = 'output';
+          let files = [];
+          
+          if (fs.existsSync(outputDir)) {
+            files = fs.readdirSync(outputDir);
+          }
+          
+          const comment = `## 📄 Document Generation Results
+          
+          Generated ${files.length} document(s) from control file changes:
+          
+          ${files.map(f => `- \`${f}\``).join('\n')}
+          
+          📁 [Download generated documents](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          `;
+          
+          github.rest.issues.createComment({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: comment
+          });
